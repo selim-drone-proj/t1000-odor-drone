@@ -60,6 +60,25 @@ services:
       - SITL_SPEEDUP=${SITL_SPEEDUP:-1}
     profiles: ["apsim"]
 
+  # SITL 전용 MAVROS — 실기체(도메인 0)와 분리된 ROS_DOMAIN_ID=42 로 완전 격리.
+  # 실기체 mavros 와 서비스 이름이 같아도 도메인이 달라 DDS 상 서로 안 보임 → arming/set_mode 오배선 방지.
+  ap_mavros:
+    <<: *ros-common
+    container_name: ap_mavros
+    restart: unless-stopped
+    depends_on: [ap_sitl]
+    environment:
+      - FCU_URL=tcp://127.0.0.1:5760          # ArduCopter SITL
+      - MAVROS_LAUNCH=/root/drone_ws/config/mavros/apm_odor.launch
+      - ROS_DOMAIN_ID=42                       # ★ 실기체(0)와 격리
+      - DISPLAY=${DISPLAY:-:0}
+      - QT_X11_NO_MITSHM=1
+      - PYTHONDONTWRITEBYTECODE=1
+    command: >
+      bash -c "source /opt/ros/jazzy/setup.bash &&
+               ros2 launch $${MAVROS_LAUNCH} fcu_url:=$${FCU_URL}"
+    profiles: ["apsim"]
+
   # 작업용 셸 (ros2 topic/service, rqt, rviz2, 점검 스크립트)
   shell:
     <<: *ros-common
