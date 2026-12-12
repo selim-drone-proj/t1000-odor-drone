@@ -1,0 +1,119 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Help Height: 0
+    Tree Height: 420
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid 10m
+      Enabled: true
+      Cell Size: 10
+      Plane Cell Count: 40
+      Reference Frame: map
+      Color: 130; 130; 136
+    - Class: rviz_default_plugins/Map
+      Name: Odor heatmap
+      Enabled: true
+      Topic:
+        Value: /odor/grid
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Color Scheme: costmap
+      Alpha: 0.55
+      Draw Behind: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Odor readings
+      Enabled: true
+      Topic:
+        Value: /odor/markers
+        Depth: 5
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Path
+      Name: Survey mission
+      Enabled: true
+      Topic:
+        Value: /odor/mission_path
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Line Style: Billboards
+      Line Width: 0.4
+      Color: 40; 200; 80
+      Alpha: 0.8
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Mission waypoints
+      Enabled: true
+      Topic:
+        Value: /odor/mission_markers
+        Depth: 5
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Path
+      Name: Flight path
+      Enabled: true
+      Topic:
+        Value: /drone/path
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Line Style: Billboards
+      Line Width: 0.3
+      Color: 255; 200; 0
+      Alpha: 1
+    - Class: rviz_default_plugins/RobotModel
+      Name: T1000
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Visual Enabled: true
+      Collision Enabled: false
+      Alpha: 1
+    - Class: rviz_default_plugins/Axes
+      Name: Drone axes (x5)
+      Enabled: true
+      Reference Frame: base_link
+      Length: 5
+      Radius: 0.4
+    - Class: rviz_default_plugins/Marker
+      Name: Status
+      Enabled: true
+      Topic:
+        Value: /drone/status_marker
+        Depth: 5
+        Reliability Policy: Reliable
+  Global Options:
+    Background Color: 40; 42; 48
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/Measure
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Target Frame: map
+      Distance: 230
+      Pitch: 0.9
+      Yaw: 4.4
+      Focal Point:
+        X: 0
+        Y: 10
+        Z: 0
+    Saved: ~
+Window Geometry:
+  Width: 1400
+  Height: 900
+  Displays:
+    collapsed: false

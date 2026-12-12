@@ -1,0 +1,26 @@
+# T1000 Octa X - ArduCopter SITL 파라미터 (실기체에서 읽은 값을 반영)
+# 실기체: ArduCopter 4.7.3 / fmuv3 / FRAME_CLASS 3, FRAME_TYPE 1 / 6S 22000mAh / FENCE on / 배터리 저전압 시 RTL
+FRAME_CLASS 3
+FRAME_TYPE 1
+# 배터리 (SITL 은 아날로그 모니터로 모사, 실기체는 BATT_MONITOR 8 = DroneCAN)
+BATT_MONITOR 4
+BATT_CAPACITY 22000
+SIM_BATT_VOLTAGE 25.2
+SIM_BATT_CAP_AH 22
+BATT_LOW_VOLT 21.6
+BATT_CRT_VOLT 21.0
+BATT_FS_LOW_ACT 2
+BATT_FS_CRT_ACT 1
+FS_GCS_ENABLE 0
+FENCE_ENABLE 1
+FENCE_TYPE 7
+FENCE_RADIUS 500
+FENCE_ALT_MAX 120
+# RC 없이 GCS(ROS) 만으로 비행하는 SITL 전용 설정 - 실기체에 적용 금지
+FS_THR_ENABLE 0
+# 악취 센서 Lua 스크립트 (sim/ardupilot/scripts/odor_sensor.lua)
+SCR_ENABLE 1
+SCR_HEAP_SIZE 100000
+# 4.7 에서 이름/단위 변경: WP_SPD [m/s], RTL_ALT_M [m]  (구 WPNAV_SPEED cm/s, RTL_ALT cm)
+WP_SPD 5
+RTL_ALT_M 20

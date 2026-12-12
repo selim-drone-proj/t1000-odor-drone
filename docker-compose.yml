@@ -1,0 +1,70 @@
+x-ros-common: &ros-common
+  image: ${PX4_MAVROS_IMAGE:-jcw202017/px4-mavros:jazzy}
+  network_mode: host            # DDS + QGC(UDP 14550) 를 호스트와 공유
+  ipc: host
+  env_file: .env
+  environment:
+    # 셸 환경변수 > .env 순으로 적용 (예: FCU_URL=udp://... docker compose up -d mavros)
+    - FCU_URL=${FCU_URL}
+    - GCS_URL=${GCS_URL}
+    - MAVROS_LAUNCH=${MAVROS_LAUNCH:-/root/drone_ws/config/mavros/apm_odor.launch}
+    - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+    - DISPLAY=${DISPLAY:-:0}
+    - QT_X11_NO_MITSHM=1
+    - PYTHONDONTWRITEBYTECODE=1   # 마운트 폴더에 root 소유 __pycache__ 생성 방지
+  volumes:
+    - /dev:/dev                 # 컨테이너 실행 후 꽂은 USB 장치도 보이도록
+    - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    - ./:/root/drone_ws
+  device_cgroup_rules:
+    - 'c 166:* rmw'             # /dev/ttyACM*  (Pixhawk USB)
+    - 'c 188:* rmw'             # /dev/ttyUSB*  (텔레메트리 라디오)
+
+services:
+  # MAVROS 브리지: FCU(ArduPilot/PX4) <-> ROS 2 토픽, 그리고 QGC 로 MAVLink 중계
+  # MAVROS_LAUNCH=/root/drone_ws/config/mavros/apm_odor.launch(ArduPilot: T1000 실기체/SITL) | "mavros px4.launch"(PX4 SITL)
+  mavros:
+    <<: *ros-common
+    container_name: px4_mavros
+    restart: unless-stopped
+    command: >
+      bash -c "source /opt/ros/jazzy/setup.bash &&
+               ros2 launch $${MAVROS_LAUNCH} fcu_url:=$${FCU_URL} gcs_url:=$${GCS_URL}"
+
+  # PX4 SITL 시뮬레이터 (실기체 없이 테스트). 이때 .env 의 FCU_URL=udp://:14540@127.0.0.1:14580
+  sitl:
+    image: jonasvautherin/px4-gazebo-headless:latest
+    container_name: px4_sitl
+    network_mode: host
+    stdin_open: true   # PX4 셸(pxh>)이 stdin EOF 로 무한 반복되는 것 방지
+    tty: true
+    # 기체: SIM_VEHICLE=gz_t1000_octo(기본) | gz_x500 ...
+    # host 네트워크에서는 기본값이 LAN 게이트웨이로 잡히므로 로컬호스트로 고정 (QGC:14550, API:14540)
+    command: ["-v", "${SIM_VEHICLE:-gz_t1000_octo}", "127.0.0.1", "127.0.0.1"]
+    volumes:
+      # sim/gen_t1000.py 가 생성한 T1000 모델/airframe 을 PX4 에 주입 (이미지 재빌드 불필요)
+      - ./sim/models/t1000_octo:/root/px4/Tools/simulation/gz/models/t1000_octo:ro
+      - ./sim/airframes/4099_gz_t1000_octo:/root/px4/build/etc/init.d-posix/airframes/4099_gz_t1000_octo:ro
+    profiles: ["sim"]
+
+  # ArduCopter 4.7.3 SITL (실기체와 같은 펌웨어 버전, Octa X). 물리모델은 SITL 내장(가벼움, GPU 불필요)
+  # 연결: FCU_URL=tcp://127.0.0.1:5760 (MAVROS_LAUNCH 는 기본값 그대로)
+  ap_sitl:
+    <<: *ros-common
+    container_name: ap_sitl
+    working_dir: /root/drone_ws/sim/ardupilot/run
+    # -w: 매 시작마다 EEPROM 초기화 → copter.parm + t1000.parm 이 항상 적용됨
+    command: ["bash", "-c", "mkdir -p /root/drone_ws/sim/ardupilot/run && cd /root/drone_ws/sim/ardupilot/run && ln -sfn ../scripts scripts && exec ../arducopter -w --model octa --speedup $${SITL_SPEEDUP:-1} --home $${SITL_HOME:-37.5665,126.9780,30,0} --defaults ../copter.parm,../t1000.parm -I0"]
+    environment:
+      - SITL_HOME=${SITL_HOME:-37.5665,126.9780,30,0}
+      - SITL_SPEEDUP=${SITL_SPEEDUP:-1}
+    profiles: ["apsim"]
+
+  # 작업용 셸 (ros2 topic/service, rqt, rviz2, 점검 스크립트)
+  shell:
+    <<: *ros-common
+    container_name: px4_shell
+    stdin_open: true
+    tty: true
+    profiles: ["tools"]
+    command: bash

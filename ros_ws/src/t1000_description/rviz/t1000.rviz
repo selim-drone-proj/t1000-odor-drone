@@ -1,0 +1,95 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Help Height: 0
+    Tree Height: 400
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 40
+      Reference Frame: map
+      Color: 160; 160; 164
+    - Class: rviz_default_plugins/Axes
+      Name: map origin
+      Enabled: true
+      Reference Frame: map
+      Length: 1
+      Radius: 0.03
+    - Class: rviz_default_plugins/RobotModel
+      Name: T1000
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Visual Enabled: true
+      Collision Enabled: false
+      Alpha: 1
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Show Names: false
+      Show Axes: true
+      Marker Scale: 0.6
+      Frames:
+        All Enabled: true
+    - Class: rviz_default_plugins/Path
+      Name: Flight path
+      Enabled: true
+      Topic:
+        Value: /drone/path
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Line Style: Billboards
+      Line Width: 0.04
+      Color: 255; 200; 0
+      Alpha: 1
+    - Class: rviz_default_plugins/Marker
+      Name: Setpoint
+      Enabled: true
+      Topic:
+        Value: /drone/setpoint_marker
+        Depth: 5
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Marker
+      Name: Status
+      Enabled: true
+      Topic:
+        Value: /drone/status_marker
+        Depth: 5
+        Reliability Policy: Reliable
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/Measure
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Target Frame: map
+      Distance: 22
+      Pitch: 0.5
+      Yaw: 3.9
+      Focal Point:
+        X: 4
+        Y: 4
+        Z: 2
+    Saved: ~
+Window Geometry:
+  Width: 1280
+  Height: 800
+  Displays:
+    collapsed: false

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T1000 악취 모니터링</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2330; --mute:#6b7280; --line:#e3e6ea;
+          --ok:#1a7f37; --warn:#b26b00; --bad:#c62828; --accent:#2457c5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; z-index:2; background:var(--ink); color:#fff; padding:10px 14px;
+           display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0 8px 0 0; font-weight:600; }
+  .pill { font-size:13px; padding:3px 9px; border-radius:99px; background:#3a4252; white-space:nowrap; }
+  .pill.ok { background:var(--ok); } .pill.warn { background:var(--warn); } .pill.bad { background:var(--bad); }
+  main { display:grid; gap:12px; padding:12px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card h2 { font-size:13px; color:var(--mute); margin:0 0 8px; font-weight:600; letter-spacing:.02em; }
+  .big { font-size:38px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .unit { font-size:15px; color:var(--mute); font-weight:500; margin-left:4px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-size:14px; margin-top:8px; }
+  .kv span:nth-child(odd) { color:var(--mute); }
+  .kv span:nth-child(even) { font-variant-numeric:tabular-nums; text-align:right; }
+  .bar { height:10px; background:var(--line); border-radius:5px; overflow:hidden; margin-top:8px; }
+  .bar > div { height:100%; background:var(--ok); width:0; transition:width .4s; }
+  .wide { grid-column:1/-1; }
+  canvas { width:100%; display:block; border-radius:6px; background:#fbfbfc; border:1px solid var(--line); }
+  #map { height:min(70vh,560px); }
+  #chart { height:170px; }
+  .legend { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--mute); margin-top:6px; flex-wrap:wrap; }
+  .grad { width:120px; height:8px; border-radius:4px; background:linear-gradient(90deg,#2640d9,#1acccc,#f2d91a,#e61a1a); }
+  ul.msgs { list-style:none; margin:0; padding:0; font-size:13px; max-height:180px; overflow:auto; }
+  ul.msgs li { padding:3px 0; border-bottom:1px solid var(--line); }
+  .sev-bad { color:var(--bad); } .sev-warn { color:var(--warn); }
+  a { color:var(--accent); }
+  .stale { opacity:.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>T1000 악취 모니터링</h1>
+  <span class="pill" id="p-conn">연결 ?</span>
+  <span class="pill" id="p-mode">모드 ?</span>
+  <span class="pill" id="p-arm">시동 ?</span>
+  <span class="pill" id="p-gps">GPS ?</span>
+  <span class="pill" id="p-batt">배터리 ?</span>
+  <span class="pill" id="p-lora">LoRa –</span>
+</header>
+<main>
+  <section class="card">
+    <h2>현재 악취 농도</h2>
+    <div><span class="big" id="odor">–</span><span class="unit">ppm</span></div>
+    <div class="kv" id="channels"></div>
+    <div class="kv">
+      <span>측정 건수</span><span id="o-count">0</span>
+      <span>최대</span><span id="o-max">–</span>
+      <span>평균</span><span id="o-mean">–</span>
+      <span>추정 악취원</span><span id="o-src">–</span>
+    </div>
+  </section>
+  <section class="card">
+    <h2>배터리</h2>
+    <div><span class="big" id="b-pct">–</span><span class="unit">%</span>
+         <span class="unit" id="b-level"></span></div>
+    <div class="bar"><div id="b-bar"></div></div>
+    <div class="kv">
+      <span>전압 / 셀</span><span id="b-v">–</span>
+      <span>전류 / 전력</span><span id="b-i">–</span>
+      <span>소모</span><span id="b-used">–</span>
+      <span>남은 비행시간(예비 제외)</span><span id="b-min">–</span>
+      <span>온도</span><span id="b-temp">–</span>
+    </div>
+  </section>
+  <section class="card">
+    <h2>배터리 수명 (SOH · 잔존 수명)</h2>
+    <div><span class="big" id="h-soh">–</span><span class="unit">% SOH</span>
+         <span class="unit" id="h-status"></span></div>
+    <div class="kv">
+      <span>잔존 수명</span><span id="h-rul">–</span>
+      <span>현재 용량 / 공칭</span><span id="h-cap">–</span>
+      <span>내부저항 (증가율)</span><span id="h-r">–</span>
+      <span>누적 사이클 / 비행</span><span id="h-cyc">–</span>
+      <span>예측 방법</span><span id="h-method" style="font-size:12px">–</span>
+    </div>
+    <div id="h-warn" class="sev-bad" style="font-size:13px;margin-top:6px"></div>
+  </section>
+  <section class="card">
+    <h2>LoRa 데이터 링크 (Pi 4)</h2>
+    <div class="kv">
+      <span>상태</span><span id="l-ok">–</span>
+      <span>수신 / 손실</span><span id="l-cnt">–</span>
+      <span>CRC 오류</span><span id="l-crc">–</span>
+      <span>마지막 수신</span><span id="l-age">–</span>
+      <span>Pi 상태 (FCU · GPS · 센서)</span><span id="l-pi">–</span>
+    </div>
+  </section>
+  <section class="card">
+    <h2>위치</h2>
+    <div class="kv">
+      <span>위도 / 경도</span><span id="pos-ll">–</span>
+      <span>상대 고도</span><span id="pos-alt">–</span>
+      <span>로컬 (동, 북)</span><span id="pos-xy">–</span>
+      <span>기수 방향</span><span id="pos-yaw">–</span>
+    </div>
+    <div class="legend" style="margin-top:10px">로그 폴더: <code id="fdir">–</code></div>
+    <div class="legend"><a href="/api/files" target="_blank">로그 파일 목록</a>
+      · <a href="/files/odor_readings.csv">악취 CSV</a> · <a href="/files/odor_map.geojson">GeoJSON</a>
+      · <a href="/files/battery.csv">배터리 CSV</a></div>
+  </section>
+  <section class="card wide">
+    <h2>비행 궤적 · 악취 지도 (로컬 좌표, 위쪽 = 북)</h2>
+    <canvas id="map"></canvas>
+    <div class="legend"><span>낮음</span><span class="grad"></span><span>높음</span>
+      <span>· 초록 선 = 미션 경로 · 삼각형 = 기체 · 분홍 원 = 추정 악취원</span></div>
+  </section>
+  <section class="card wide">
+    <h2>악취 농도 추이 (최근 측정)</h2>
+    <canvas id="chart"></canvas>
+  </section>
+  <section class="card wide">
+    <h2>비행컨트롤러 메시지</h2>
+    <ul class="msgs" id="msgs"><li>–</li></ul>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, d=1) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : Number(v).toFixed(d);
+let S = null, track = [];
+
+function color(t) {
+  t = Math.max(0, Math.min(1, t));
+  const st = [[0,[38,64,217]],[.33,[26,204,204]],[.66,[242,217,26]],[1,[230,26,26]]];
+  for (let i = 1; i < st.length; i++) if (t <= st[i][0]) {
+    const [t0,c0] = st[i-1], [t1,c1] = st[i], k = (t-t0)/(t1-t0);
+    return `rgb(${c0.map((a,j)=>Math.round(a+(c1[j]-a)*k)).join(",")})`;
+  }
+  return "rgb(230,26,26)";
+}
+function pill(el, text, cls) { el.textContent = text; el.className = "pill " + (cls || ""); }
+
+function render() {
+  if (!S) return;
+  const st = S.state || {}, b = S.battery || {}, o = S.odor || {}, p = S.pos || {}, lt = S.latest;
+  const stale = !st.t || S.server_time - st.t > 5;
+  pill($("p-conn"), st.connected ? "FCU 연결됨" : "FCU 끊김", st.connected && !stale ? "ok" : "bad");
+  pill($("p-mode"), "모드 " + (st.mode || "?"));
+  pill($("p-arm"), st.armed ? "시동 ON" : "시동 OFF", st.armed ? "warn" : "");
+  pill($("p-gps"), p.fix >= 0 ? "GPS OK" : "GPS 없음", p.fix >= 0 ? "ok" : "warn");
+  const lvl = b.level || "?";
+  pill($("p-batt"), `배터리 ${fmt(b.remaining_pct,0)}% ${fmt(b.voltage_v,1)}V`,
+       lvl === "OK" ? "ok" : lvl === "LOW" ? "warn" : lvl === "CRITICAL" ? "bad" : "");
+
+  $("odor").textContent = lt ? fmt(lt.ppm, 2) : "–";
+  $("odor").parentElement.className = lt && S.server_time - lt.t > 5 ? "stale" : "";
+  $("channels").innerHTML = lt ? Object.entries(lt.channels).filter(([k]) => k !== "ODOR")
+      .map(([k,v]) => `<span>${k}</span><span>${fmt(v,3)} ppm</span>`).join("") : "";
+  $("o-count").textContent = o.count || 0;
+  $("o-max").textContent = o.max_ppm !== undefined ? `${fmt(o.max_ppm,2)} ppm` : "–";
+  $("o-mean").textContent = o.mean_ppm !== undefined ? `${fmt(o.mean_ppm,2)} ppm` : "–";
+  const se = o.source_estimate;
+  $("o-src").textContent = se ? `${fmt(se.lat,6)}, ${fmt(se.lon,6)}` : "–";
+
+  $("b-pct").textContent = fmt(b.remaining_pct, 0);
+  $("b-level").textContent = lvl;
+  const bar = $("b-bar"); bar.style.width = (b.remaining_pct || 0) + "%";
+  bar.style.background = lvl === "CRITICAL" ? "var(--bad)" : lvl === "LOW" ? "var(--warn)" : "var(--ok)";
+  $("b-v").textContent = `${fmt(b.voltage_v,2)} V / ${fmt(b.cell_v,2)} V × ${b.cells || "?"}S`;
+  $("b-i").textContent = `${fmt(b.current_a,1)} A / ${fmt(b.power_w,0)} W`;
+  $("b-used").textContent = `${fmt(b.consumed_mah,0)} / ${fmt(b.capacity_mah,0)} mAh`;
+  $("b-min").textContent = b.est_flight_min_to_reserve != null ? `${fmt(b.est_flight_min_to_reserve,1)} 분` : "비행 중 계산";
+  $("b-temp").textContent = b.temp_c != null ? `${fmt(b.temp_c,1)} °C` : "–";
+
+  const h = b.health || {};
+  $("h-soh").textContent = h.soh_pct != null ? fmt(h.soh_pct,0) : "학습중";
+  $("h-status").textContent = h.status || "";
+  $("h-rul").textContent = h.rul_cycles != null ? `약 ${h.rul_cycles} 사이클` + (h.rul_flights != null ? ` (≈${h.rul_flights}회 비행)` : "") : "–";
+  $("h-cap").textContent = h.capacity_now_mah ? `${h.capacity_now_mah} / ${fmt(b.capacity_mah,0)} mAh` : `– / ${fmt(b.capacity_mah,0)} mAh`;
+  $("h-r").textContent = h.r_int_mohm ? `${h.r_int_mohm} mΩ (${h.r_growth_pct >= 0 ? "+" : ""}${fmt(h.r_growth_pct,0)}%)` : "–";
+  $("h-cyc").textContent = `${fmt(h.equiv_cycles,1)} / ${h.flights ?? 0}회`;
+  $("h-method").textContent = h.rul_method || "–";
+  $("h-warn").textContent = (h.warnings || []).join(" · ");
+  const L = S.lora;
+  if (L) {
+    pill($("p-lora"), L.ok ? `LoRa OK ${fmt(L.loss_pct,0)}% 손실` : "LoRa 끊김", L.ok ? (L.loss_pct > 20 ? "warn" : "ok") : "bad");
+    $("l-ok").textContent = L.ok ? "수신 중" : "끊김"; $("l-cnt").textContent = `${L.received} / ${L.lost} (${fmt(L.loss_pct,1)}%)`;
+    $("l-crc").textContent = L.crc_errors; $("l-age").textContent = L.age_s != null ? `${fmt(L.age_s,1)} 초 전` : "–";
+    $("l-pi").textContent = [L.pi_fcu_link ? "FCU✓" : "FCU✗", L.pi_gps ? "GPS✓" : "GPS✗", L.sensor_ok ? "센서✓" : "센서✗"].join(" ");
+  }
+  $("pos-ll").textContent = p.lat ? `${fmt(p.lat,6)}, ${fmt(p.lon,6)}` : "–";
+  $("pos-alt").textContent = p.alt !== undefined ? `${fmt(p.alt,1)} m` : "–";
+  $("pos-xy").textContent = p.x !== undefined ? `${fmt(p.x,1)}, ${fmt(p.y,1)} m` : "–";
+  $("pos-yaw").textContent = p.yaw !== undefined ? `${fmt((90 - p.yaw + 360) % 360,0)}°` : "–";
+  $("fdir").textContent = S.flight_dir || "–";
+
+  $("msgs").innerHTML = (S.texts || []).slice().reverse().map(([t,sev,txt]) =>
+    `<li class="${sev <= 3 ? "sev-bad" : sev == 4 ? "sev-warn" : ""}">${t} ${txt.replace(/</g,"&lt;")}</li>`).join("") || "<li>–</li>";
+  drawMap(); drawChart();
+}
+
+function setup(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  return [g, r.width, r.height];
+}
+
+function drawMap() {
+  const [g, W, H] = setup($("map"));
+  const pts = [], mis = S.mission || [], p = S.pos || {}, se = (S.odor || {}).source_estimate;
+  track.forEach(t => pts.push([t[0], t[1]])); mis.forEach(m => pts.push(m));
+  if (p.x !== undefined) pts.push([p.x, p.y]);
+  if (se) pts.push([se.x, se.y]);
+  pts.push([0, 0]);
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  pts.forEach(([x,y]) => { x0 = Math.min(x0,x); x1 = Math.max(x1,x); y0 = Math.min(y0,y); y1 = Math.max(y1,y); });
+  const span = Math.max(x1 - x0, y1 - y0, 20) * 1.12, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const k = Math.min(W, H) / span;
+  const X = x => W/2 + (x - cx) * k, Y = y => H/2 - (y - cy) * k;
+  // 격자 (10 m 또는 50 m)
+  const step = span > 300 ? 50 : span > 80 ? 20 : 10;
+  g.strokeStyle = "#eceef1"; g.lineWidth = 1; g.beginPath();
+  for (let x = Math.floor((cx - span) / step) * step; x < cx + span; x += step) { g.moveTo(X(x), 0); g.lineTo(X(x), H); }
+  for (let y = Math.floor((cy - span) / step) * step; y < cy + span; y += step) { g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); }
+  g.stroke();
+  g.fillStyle = "#9aa1ab"; g.font = "11px system-ui"; g.fillText(`격자 ${step} m`, 8, H - 8);
+  // 홈
+  g.strokeStyle = "#555"; g.lineWidth = 2; g.beginPath(); g.arc(X(0), Y(0), 6, 0, 7); g.stroke();
+  g.fillStyle = "#555"; g.fillText("H", X(0) + 8, Y(0) - 6);
+  // 미션
+  if (mis.length) {
+    g.strokeStyle = "rgba(30,160,60,.8)"; g.lineWidth = 2; g.setLineDash([6,4]); g.beginPath();
+    mis.forEach(([x,y],i) => i ? g.lineTo(X(x),Y(y)) : g.moveTo(X(x),Y(y))); g.stroke(); g.setLineDash([]);
+  }
+  // 측정점
+  const vmax = Math.max(1e-6, ...track.map(t => t[2]));
+  track.forEach(t => { g.fillStyle = color(t[2] / vmax); g.beginPath(); g.arc(X(t[0]), Y(t[1]), 3.2, 0, 7); g.fill(); });
+  // 추정 악취원
+  if (se) { g.strokeStyle = "#d6007a"; g.lineWidth = 3; g.beginPath(); g.arc(X(se.x), Y(se.y), 12, 0, 7); g.stroke();
+            g.fillStyle = "#d6007a"; g.font = "bold 12px system-ui"; g.fillText("추정 악취원", X(se.x) + 15, Y(se.y) + 4); }
+  // 기체
+  if (p.x !== undefined) {
+    const a = (p.yaw || 0) * Math.PI / 180;
+    g.save(); g.translate(X(p.x), Y(p.y)); g.rotate(-a);
+    g.fillStyle = "#1d2330"; g.beginPath(); g.moveTo(12,0); g.lineTo(-8,7); g.lineTo(-4,0); g.lineTo(-8,-7); g.closePath(); g.fill();
+    g.restore();
+  }
+}
+
+function drawChart() {
+  const [g, W, H] = setup($("chart"));
+  const s = S.series || [];
+  if (s.length < 2) { g.fillStyle = "#9aa1ab"; g.font = "13px system-ui"; g.fillText("데이터 대기 중", 10, 20); return; }
+  const t0 = s[0][0], t1 = s[s.length-1][0], vmax = Math.max(...s.map(v => v[1])) * 1.1 || 1;
+  const L = 40, B = 18, X = t => L + (t - t0) / Math.max(t1 - t0, 1) * (W - L - 8), Y = v => (H - B) - v / vmax * (H - B - 8);
+  g.strokeStyle = "#eceef1"; g.fillStyle = "#9aa1ab"; g.font = "11px system-ui";
+  for (let i = 0; i <= 4; i++) { const v = vmax * i / 4; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W, Y(v)); g.stroke();
+    g.fillText(v.toFixed(v < 1 ? 2 : 1), 4, Y(v) + 4); }
+  g.fillText(`최근 ${Math.round(t1 - t0)} 초`, L, H - 4);
+  const al = (S.odor || {}).alert_ppm;
+  if (al && al < vmax) { g.strokeStyle = "rgba(198,40,40,.6)"; g.setLineDash([4,4]); g.beginPath(); g.moveTo(L, Y(al)); g.lineTo(W, Y(al)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#c62828"; g.fillText(`경보 ${al} ppm`, W - 80, Y(al) - 4); }
+  g.strokeStyle = "#2457c5"; g.lineWidth = 2; g.beginPath();
+  s.forEach(([t,v],i) => i ? g.lineTo(X(t),Y(v)) : g.moveTo(X(t),Y(v))); g.stroke();
+}
+
+async function poll() {
+  try {
+    S = await (await fetch("/api/state")).json();
+    render();
+  } catch (e) { pill($("p-conn"), "서버 연결 끊김", "bad"); }
+}
+async function pollTrack() {
+  try { track = await (await fetch("/api/track")).json(); } catch (e) {}
+}
+poll(); pollTrack();
+setInterval(poll, 1000); setInterval(pollTrack, 3000);
+window.addEventListener("resize", render);
+</script>
+</body>
+</html>

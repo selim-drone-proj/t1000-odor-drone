@@ -1,0 +1,30 @@
+# T1000 옥토콥터 (Octo X) 제원 — 이 파일만 수정하고 `python3 sim/gen_t1000.py` 로 재생성.
+# 값이 확정되지 않은 항목은 1000mm급 옥토콥터의 일반적인 추정치 (TODO: 실측값으로 교체).
+
+name: t1000_octo
+airframe_id: 4099             # PX4 SITL airframe ID (4xxx = gz 기체, 기존 ID 와 겹치지 않게)
+
+frame:
+  wheelbase_m: 1.0            # 대각 모터 축간 거리 → 로터 반경 0.5 m
+  body_size_m: [0.30, 0.30, 0.12]   # 중앙 프레임(배터리/FC 포함) 대략 크기
+  landing_gear_height_m: 0.32 # 지면 ~ 프레임 하단
+  rotor_height_m: 0.04        # 프레임 상면 대비 프롭 높이
+
+mass:
+  total_kg: 8.0               # TODO: 이륙중량(AUW, 배터리 포함) 실측
+  motor_kg: 0.20              # 모터+암 끝단 질량 (1개)
+  prop_kg: 0.03               # 프롭 1개
+
+propulsion:
+  prop_diameter_m: 0.381      # 15 inch  (TODO)
+  max_rot_vel_rad_s: 800.0    # 풀스로틀 회전수 (≈ 7600 rpm)
+  thrust_to_weight: 2.0       # 풀스로틀 총추력 / 무게 → motorConstant 를 이 값으로 역산
+  moment_constant: 0.016      # 반토크/추력 비
+  time_constant_up_s: 0.04    # 대형 프롭이라 x500(0.0125) 보다 느리게
+  time_constant_down_s: 0.08
+  rotor_drag_coefficient: 8.0e-05
+  min_rot_vel_rad_s: 100.0    # PX4 SIM_GZ_EC_MIN (아이들)
+
+px4:
+  mpc_thr_hover: 0.65         # 초기 호버 스로틀 추정 (PX4 가 비행 중 자동 추정함)
+  sim_disable_gcs_check: true # SITL 전용: QGC 없이 아밍 (NAV_DLL_ACT=0). 실기체 파라미터와 무관
